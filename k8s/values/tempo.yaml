@@ -1,0 +1,16 @@
+# Tempo single binary. The metrics generator writes service-graph and
+# span metrics into Prometheus, which powers Grafana's service map.
+fullnameOverride: tempo
+
+tempo:
+  reportingEnabled: false
+  retention: 24h
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: http://kps-prometheus.observability:9090/api/v1/write
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics]
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }

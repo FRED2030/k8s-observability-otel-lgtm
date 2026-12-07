@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  labels: { app.kubernetes.io/name: orders, app.kubernetes.io/part-of: lumen }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: orders }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: orders, app.kubernetes.io/part-of: lumen }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: orders
+          image: lumen-services
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: SERVICE, value: orders }
+            - { name: OTEL_SERVICE_NAME, value: orders }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector:4318" }
+            - { name: INVENTORY_URL, value: "http://inventory:8000" }
+            - { name: DEPLOY_ENV, value: kind }
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          livenessProbe: { httpGet: { path: /healthz, port: http } }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector: { app.kubernetes.io/name: orders }
+  ports: [{ name: http, port: 8000, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory
+  labels: { app.kubernetes.io/name: inventory, app.kubernetes.io/part-of: lumen }
+spec:
+  replicas: 1   # stock is held in memory, so one replica keeps it consistent
+  selector:
+    matchLabels: { app.kubernetes.io/name: inventory }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: inventory, app.kubernetes.io/part-of: lumen }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: inventory
+          image: lumen-services
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: SERVICE, value: inventory }
+            - { name: OTEL_SERVICE_NAME, value: inventory }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector:4318" }
+            - { name: DEPLOY_ENV, value: kind }
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          livenessProbe: { httpGet: { path: /healthz, port: http } }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory
+spec:
+  selector: { app.kubernetes.io/name: inventory }
+  ports: [{ name: http, port: 8000, targetPort: http }]

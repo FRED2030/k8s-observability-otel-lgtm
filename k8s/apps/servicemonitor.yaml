@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: otel-collector
+  labels: { app.kubernetes.io/part-of: lumen }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: otel-collector }
+  endpoints:
+    # Application metrics: keep job=<service.name> set by the collector.
+    - port: app-metrics
+      honorLabels: true
+      interval: 15s
+    # Health of the collector itself.
+    - port: self-metrics
+      interval: 30s
+      relabelings:
+        - targetLabel: job
+          replacement: otel-collector

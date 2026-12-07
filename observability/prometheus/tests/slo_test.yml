@@ -1,0 +1,91 @@
+# Unit tests for the SLO rules:  promtool test rules observability/prometheus/tests/slo_test.yml
+rule_files:
+  - ../rules/slo-recording.yml
+  - ../rules/slo-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # orders: 20% of requests fail (40x the 0.5% budget), latency is fine.
+  # inventory: healthy. Collector: up.
+  - interval: 1m
+    input_series:
+      - series: 'lumen_http_requests_total{job="orders",http_response_status_code="201"}'
+        values: '0+80x90'
+      - series: 'lumen_http_requests_total{job="orders",http_response_status_code="502"}'
+        values: '0+20x90'
+      - series: 'lumen_http_request_duration_seconds_bucket{job="orders",le="0.3"}'
+        values: '0+100x90'
+      - series: 'lumen_http_request_duration_seconds_count{job="orders"}'
+        values: '0+100x90'
+      - series: 'lumen_http_requests_total{job="inventory",http_response_status_code="200"}'
+        values: '0+100x90'
+      - series: 'lumen_http_request_duration_seconds_bucket{job="inventory",le="0.3"}'
+        values: '0+100x90'
+      - series: 'lumen_http_request_duration_seconds_count{job="inventory"}'
+        values: '0+100x90'
+      - series: 'up{job="otel-collector"}'
+        values: '1x90'
+
+    promql_expr_test:
+      - expr: round(job:slo_availability_errors:ratio_rate1h, 0.001)
+        eval_time: 70m
+        exp_samples:
+          - labels: '{job="orders"}'
+            value: 0.2
+          - labels: '{job="inventory"}'
+            value: 0
+      - expr: job:slo_latency_slow:ratio_rate5m{job="orders"}
+        eval_time: 70m
+        exp_samples:
+          - labels: 'job:slo_latency_slow:ratio_rate5m{job="orders"}'
+            value: 0
+
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: LumenAvailabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              job: orders
+              severity: page
+              slo: availability
+            exp_annotations:
+              summary: "orders is burning its availability error budget at over 14x the safe rate"
+              runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/availability-burn.md
+      - eval_time: 70m
+        alertname: LumenAvailabilityBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              job: orders
+              severity: ticket
+              slo: availability
+            exp_annotations:
+              summary: "orders is steadily burning its availability error budget at over 6x the safe rate"
+              runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/availability-burn.md
+      # Healthy signals must stay quiet.
+      - eval_time: 70m
+        alertname: LumenLatencyBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: LumenTelemetryPipelineDown
+        exp_alerts: []
+
+  # The collector stops being scraped -> pipeline alert after 2 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="otel-collector"}'
+        values: '1 1 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LumenTelemetryPipelineDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LumenTelemetryPipelineDown
+        exp_alerts:
+          - exp_labels:
+              job: otel-collector
+              severity: page
+              slo: none
+            exp_annotations:
+              summary: "The OpenTelemetry Collector is not being scraped, so SLO data is missing"
+              runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/telemetry-pipeline-down.md

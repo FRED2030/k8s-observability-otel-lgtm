@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lumen
+
+resources:
+  - namespace.yaml
+  - otel-collector.yaml
+  - services.yaml
+  - servicemonitor.yaml
+  - prometheusrule-slo.yaml   # generated from observability/prometheus/rules by scripts/render_prometheusrule.py
+
+configMapGenerator:
+  - name: otel-collector-config
+    files:
+      - config.yml=otel-collector-config.yml
+
+images:
+  - name: lumen-services
+    newName: ghcr.io/fred2030/lumen-services
+    newTag: latest

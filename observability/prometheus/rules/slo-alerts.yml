@@ -1,0 +1,64 @@
+# Multi-window, multi-burn-rate alerts (Google SRE Workbook, chapter 5).
+#   fast burn: 14.4x budget over 1h, confirmed by 5m  -> 2% of a 30-day budget in 1 hour  -> page
+#   slow burn:  6x   budget over 6h, confirmed by 30m -> 5% of a 30-day budget in 6 hours -> ticket
+# The short window makes the alert stop quickly once the problem is fixed.
+groups:
+  - name: lumen-slo-alerts
+    rules:
+      - alert: LumenAvailabilityBudgetBurnFast
+        expr: |
+          job:slo_availability_errors:ratio_rate1h > (14.4 * 0.005)
+          and job:slo_availability_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels:
+          severity: page
+          slo: availability
+        annotations:
+          summary: "{{ $labels.job }} is burning its availability error budget at over 14x the safe rate"
+          runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/availability-burn.md
+
+      - alert: LumenAvailabilityBudgetBurnSlow
+        expr: |
+          job:slo_availability_errors:ratio_rate6h > (6 * 0.005)
+          and job:slo_availability_errors:ratio_rate30m > (6 * 0.005)
+        for: 15m
+        labels:
+          severity: ticket
+          slo: availability
+        annotations:
+          summary: "{{ $labels.job }} is steadily burning its availability error budget at over 6x the safe rate"
+          runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/availability-burn.md
+
+      - alert: LumenLatencyBudgetBurnFast
+        expr: |
+          job:slo_latency_slow:ratio_rate1h > (14.4 * 0.01)
+          and job:slo_latency_slow:ratio_rate5m > (14.4 * 0.01)
+        for: 2m
+        labels:
+          severity: page
+          slo: latency
+        annotations:
+          summary: "{{ $labels.job }} has too many requests slower than 300 ms (fast budget burn)"
+          runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/latency-burn.md
+
+      - alert: LumenLatencyBudgetBurnSlow
+        expr: |
+          job:slo_latency_slow:ratio_rate6h > (6 * 0.01)
+          and job:slo_latency_slow:ratio_rate30m > (6 * 0.01)
+        for: 15m
+        labels:
+          severity: ticket
+          slo: latency
+        annotations:
+          summary: "{{ $labels.job }} has too many requests slower than 300 ms (slow budget burn)"
+          runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/latency-burn.md
+
+      - alert: LumenTelemetryPipelineDown
+        expr: up{job=~"otel-collector.*"} == 0
+        for: 2m
+        labels:
+          severity: page
+          slo: none
+        annotations:
+          summary: "The OpenTelemetry Collector is not being scraped, so SLO data is missing"
+          runbook_url: https://github.com/FRED2030/k8s-observability-otel-lgtm/blob/main/docs/runbooks/telemetry-pipeline-down.md

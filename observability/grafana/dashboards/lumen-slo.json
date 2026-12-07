@@ -1,0 +1,92 @@
+{
+  "uid": "lumen-slo",
+  "title": "Lumen - Service SLOs",
+  "tags": ["lumen", "slo", "red"],
+  "timezone": "browser",
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Availability (SLO 99.5%)",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "1 - job:slo_availability_errors:ratio_rate30d", "legendFormat": "{{job}}" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 0.995 }] } } }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Availability error budget left",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "job:slo_availability_error_budget:remaining_ratio", "legendFormat": "{{job}}" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1,
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "orange", "value": 0.25 }, { "color": "green", "value": 0.5 }] } } }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Latency error budget left (99% < 300 ms)",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "job:slo_latency_error_budget:remaining_ratio", "legendFormat": "{{job}}" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1,
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "orange", "value": 0.25 }, { "color": "green", "value": 0.5 }] } } }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Firing alerts",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)", "legendFormat": "firing" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } } }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Request rate by status",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum by (job, http_response_status_code) (rate(lumen_http_requests_total[1m]))", "legendFormat": "{{job}} {{http_response_status_code}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Latency p50 / p95 / p99 (click an exemplar dot to open the trace)",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "exemplar": true, "expr": "histogram_quantile(0.50, sum by (job, le) (rate(lumen_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{job}} p50" },
+        { "refId": "B", "exemplar": true, "expr": "histogram_quantile(0.95, sum by (job, le) (rate(lumen_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{job}} p95" },
+        { "refId": "C", "exemplar": true, "expr": "histogram_quantile(0.99, sum by (job, le) (rate(lumen_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{job}} p99" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Error ratio (5m) vs SLO budget",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "job:slo_availability_errors:ratio_rate5m", "legendFormat": "{{job}} error ratio" },
+        { "refId": "B", "expr": "vector(0.005)", "legendFormat": "budget (0.5%)" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit" } }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Availability burn rate (1h); page above 14.4",
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "job:slo_availability_errors:ratio_rate1h / 0.005", "legendFormat": "{{job}}" }],
+      "fieldConfig": { "defaults": { "unit": "x",
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 6 }, { "color": "red", "value": 14.4 }] },
+        "custom": { "thresholdsStyle": { "mode": "line" } } } }
+    },
+    {
+      "id": 9, "type": "table", "title": "Recent failed traces",
+      "gridPos": { "x": 0, "y": 21, "w": 12, "h": 9 },
+      "datasource": { "type": "tempo", "uid": "tempo" },
+      "targets": [{ "refId": "A", "queryType": "traceql", "query": "{ resource.service.name = \"orders\" && status = error }", "limit": 20 }]
+    },
+    {
+      "id": 10, "type": "logs", "title": "Error and warning logs (click a trace_id to open the trace)",
+      "gridPos": { "x": 12, "y": 21, "w": 12, "h": 9 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [{ "refId": "A", "expr": "{service_name=~\"orders|inventory\"} | severity_text=~\"ERROR|WARNING|WARN\"" }],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" }
+    }
+  ]
+}
